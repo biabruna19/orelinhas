@@ -21,6 +21,8 @@ class DemoBackend {
     final salvo = _prefs.getString(_chave);
     _db = salvo != null ? jsonDecode(salvo) as Map<String, dynamic> : _novo();
     _db.putIfAbsent('tentativas', () => <String, dynamic>{});
+    // o app sempre começa na tela de login: a sessão não continua de uma visita para outra
+    _db['sessao'] = null;
     await _salvar();
   }
 
