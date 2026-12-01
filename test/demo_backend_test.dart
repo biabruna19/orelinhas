@@ -54,4 +54,11 @@ void main() {
     await db.excluirAlerta(novo['id'], id);
     expect((await db.alertas(doUsuario: id)).any((a) => a['id'] == novo['id']), isFalse);
   });
+
+  test('ao abrir o app de novo, começa deslogado (tela de login)', () async {
+    await db.entrar(emailDemo, senhaDemo);
+    expect(db.usuarioAtual, isNotNull);
+    await db.init();
+    expect(db.usuarioAtual, isNull);
+  });
 }
