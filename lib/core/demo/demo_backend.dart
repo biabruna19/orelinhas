@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'dados_exemplo.dart';
+import 'ia_demo.dart';
 
 /// Modo demonstração: substitui o Supabase por dados salvos no próprio
 /// aparelho (no navegador, o localStorage). Assim o app roda inteiro no
@@ -21,13 +22,24 @@ class DemoBackend {
     final salvo = _prefs.getString(_chave);
     _db = salvo != null ? jsonDecode(salvo) as Map<String, dynamic> : _novo();
     _db.putIfAbsent('tentativas', () => <String, dynamic>{});
+    _db.putIfAbsent('avisos', () => <dynamic>[]);
     // o app sempre começa na tela de login: a sessão não continua de uma visita para outra
     _db['sessao'] = null;
     await _salvar();
   }
 
   // passa pelo JSON para todos os mapas ficarem do tipo Map<String, dynamic>
-  static Map<String, dynamic> _novo() => jsonDecode(jsonEncode(dadosIniciais())) as Map<String, dynamic>;
+  static Map<String, dynamic> _novo() {
+    final db = jsonDecode(jsonEncode(dadosIniciais())) as Map<String, dynamic>;
+    db['avisos'] = <dynamic>[];
+    // a IA já roda sobre os alertas de exemplo (gera o aviso da Mel)
+    final b = DemoBackend._();
+    b._db = db;
+    for (final a in b._alertas.where((x) => x['kind'] == 'found').toList()) {
+      b._gerarAvisos(a, criado: DateTime.parse(a['created_at'] as String));
+    }
+    return db;
+  }
 
   Future<void> _salvar() => _prefs.setString(_chave, jsonEncode(_db));
 
@@ -168,14 +180,78 @@ class DemoBackend {
       });
 
   Future<void> criarAlerta(Map<String, dynamic> dados) => _rede(() async {
-        _alertas.add({
+        final novo = {
           ...dados,
           'id': 'a${DateTime.now().millisecondsSinceEpoch}',
           'created_at': DateTime.now().toIso8601String(),
           'status': dados['status'] ?? 'active',
-        });
+          'kind': dados['kind'] ?? 'lost',
+        };
+        _alertas.add(novo);
+        _gerarAvisos(novo);
         await _salvar();
       });
+
+  // ------------------------------------------------------------ avisos da IA
+  List<Map<String, dynamic>> get _avisos => (_db['avisos'] as List).cast<Map<String, dynamic>>();
+
+  /// Compara o alerta novo com os do "tipo oposto" (perdido x encontrado) de
+  /// outras pessoas e avisa o dono do pet perdido quando a semelhança é alta.
+  void _gerarAvisos(Map<String, dynamic> novo, {DateTime? criado}) {
+    final encontrado = novo['kind'] == 'found';
+    for (final outro in _alertas) {
+      if (outro['id'] == novo['id'] || outro['user_id'] == novo['user_id'] || outro['status'] != 'active') continue;
+      if ((outro['kind'] ?? 'lost') == (novo['kind'] ?? 'lost')) continue;
+      final perdido = encontrado ? outro : novo;
+      final achado = encontrado ? novo : outro;
+      final c = compararAlertas(perdido, achado);
+      if (c.pontos < limiteCorrespondencia) continue;
+      if (_avisos.any((v) => v['perdido_id'] == perdido['id'] && v['encontrado_id'] == achado['id'])) continue;
+      _avisos.add({
+        'id': 'v${DateTime.now().microsecondsSinceEpoch}${_avisos.length}',
+        'para': perdido['user_id'],
+        'perdido_id': perdido['id'],
+        'encontrado_id': achado['id'],
+        'pontos': c.pontos,
+        'motivos': c.motivos,
+        'lido': false,
+        'created_at': (criado ?? DateTime.now()).toIso8601String(),
+      });
+    }
+  }
+
+  /// Avisos do usuário logado, com os dois alertas juntos.
+  Future<List<Map<String, dynamic>>> avisos() => _rede(() {
+        final id = sessaoId;
+        Map<String, dynamic>? alerta(String? i) => _alertas.where((a) => a['id'] == i).firstOrNull;
+        Map<String, dynamic>? perfilDe(String? i) => _perfis.where((p) => p['id'] == i).firstOrNull;
+        return _avisos.where((v) => v['para'] == id && v['descartado'] != true).map((v) {
+          final achado = alerta(v['encontrado_id'] as String?);
+          return {
+            ...v,
+            'perdido': alerta(v['perdido_id'] as String?),
+            'encontrado': achado,
+            'quem_encontrou': perfilDe(achado?['user_id'] as String?)?['name'],
+          };
+        }).where((v) => v['perdido'] != null && v['encontrado'] != null).toList()
+          ..sort((a, b) => (b['created_at'] as String).compareTo(a['created_at'] as String));
+      });
+
+  int get avisosNaoLidos => _avisos.where((v) => v['para'] == sessaoId && v['lido'] != true && v['descartado'] != true).length;
+
+  Future<void> marcarAvisosLidos() async {
+    for (final v in _avisos.where((v) => v['para'] == sessaoId)) {
+      v['lido'] = true;
+    }
+    await _salvar();
+  }
+
+  Future<void> descartarAviso(String id) async {
+    for (final v in _avisos.where((v) => v['id'] == id)) {
+      v['descartado'] = true;
+    }
+    await _salvar();
+  }
 
   Future<void> atualizarAlerta(String id, String userId, Map<String, dynamic> dados) => _rede(() async {
         final i = _alertas.indexWhere((a) => a['id'] == id && a['user_id'] == userId);
@@ -186,6 +262,7 @@ class DemoBackend {
 
   Future<void> excluirAlerta(String id, String userId) => _rede(() async {
         _alertas.removeWhere((a) => a['id'] == id && a['user_id'] == userId);
+        _avisos.removeWhere((v) => v['perdido_id'] == id || v['encontrado_id'] == id);
         await _salvar();
       });
 }

@@ -16,6 +16,7 @@ enum AlertStatus {
 }
 
 class PetLostAlertEntity {
+  bool get isFound => kind == 'found';
   final String id;
   final String userId;
   final String petName;
@@ -32,6 +33,8 @@ class PetLostAlertEntity {
   final double? latitude;
   final double? longitude;
   final AlertStatus status;
+  /// 'lost' = perdi meu pet · 'found' = encontrei/vi um pet na rua
+  final String kind;
 
   const PetLostAlertEntity({
     required this.id,
@@ -49,6 +52,7 @@ class PetLostAlertEntity {
     this.latitude,
     this.longitude,
     this.status = AlertStatus.active,
+    this.kind = 'lost',
   });
 
   factory PetLostAlertEntity.fromJson(Map<String, dynamic> json) {
@@ -88,6 +92,7 @@ class PetLostAlertEntity {
           ? (json['longitude'] as num).toDouble()
           : null,
       status: parsedStatus,
+      kind: json['kind'] as String? ?? 'lost',
     );
   }
 
@@ -106,6 +111,7 @@ class PetLostAlertEntity {
       'latitude': latitude,
       'longitude': longitude,
       'status': status.name,
+      'kind': kind,
     };
     if (id.isNotEmpty) {
       map['id'] = id;
@@ -129,6 +135,7 @@ class PetLostAlertEntity {
     double? latitude,
     double? longitude,
     AlertStatus? status,
+    String? kind,
   }) {
     return PetLostAlertEntity(
       id: id ?? this.id,
@@ -146,6 +153,7 @@ class PetLostAlertEntity {
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       status: status ?? this.status,
+      kind: kind ?? this.kind,
     );
   }
 

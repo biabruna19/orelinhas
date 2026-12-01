@@ -28,7 +28,7 @@ Map<String, dynamic> _perfil(String id, String nome, String email, String fone, 
     };
 
 Map<String, dynamic> _alerta(String id, String dono, String nome, String tipo, String raca, String idade, String desc, String local,
-        double lat, double lng, int dias, String fone, String foto, {String status = 'active'}) =>
+        double lat, double lng, int dias, String fone, String foto, {String status = 'active', String kind = 'lost'}) =>
     {
       'id': id,
       'user_id': dono,
@@ -44,6 +44,7 @@ Map<String, dynamic> _alerta(String id, String dono, String nome, String tipo, S
       'contact': fone,
       'image_url': 'asset:assets/pets/$foto.webp',
       'status': status,
+      'kind': kind,
       'created_at': _diasAtras(dias, -2),
     };
 
@@ -76,5 +77,9 @@ Map<String, dynamic> dadosIniciais() => {
             'Avenida Paulista, 1000', -23.5654, -46.6517, 15, '11976543210', 'bob', status: 'resolved'),
         _alerta('a8', 'u-julia', 'Luna', 'cat', 'Sem raça definida', '4 anos', 'Gata branca com manchas cinza nas costas e no rabo.',
             'Rua Augusta, altura do 2000', -23.5594, -46.6631, 4, '11965432109', 'luna'),
+        // Pet encontrado na rua: a IA reconhece que pode ser a Mel da Ana
+        _alerta('a9', 'u-carlos', 'Cachorro dourado', 'dog', 'Golden Retriever', 'Adulto',
+            'Encontrei deitado na calçada, com bandana vermelha e muito manso. Está comigo em casa.',
+            'Rua Fradique Coutinho, 1100, Pinheiros', -23.5612, -46.6889, 1, '11976543210', 'encontrado-golden', kind: 'found'),
       ],
     };
